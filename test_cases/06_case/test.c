@@ -1,9 +1,13 @@
-int main(){
+volatile int result;
 
-  int a = 3;
-  int *ptr_a = &a;
+int main(void) {
+    int arr[3] = {2, 4, 6};
+    int sum = 0;
 
-  *ptr_a += 3;
+    for (int i = 0; i < 3; i++) {
+        sum += arr[i];
+    }
 
-  return 0;
+    result = sum;
+    return 0;
 }

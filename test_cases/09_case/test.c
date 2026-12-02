@@ -1,9 +1,12 @@
-int main(){
+#include <stdint.h>
 
-  int a = 3;
-  int *ptr_a = &a;
+volatile uint8_t result;
 
-  *ptr_a += 3;
+int main(void) {
+    uint8_t a = 0x40;
 
-  return 0;
+    a += 2;
+    result = a;
+
+    return 0;
 }

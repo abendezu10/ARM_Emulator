@@ -17,3 +17,6 @@ test4: emulator
 	$(MAKE) test_cases/04_case
 	./emulator test_cases/04_case/test.bin
 
+test5: emulator
+	$(MAKE) test_cases/05_case
+	./emulator test_cases/05_case/test.bin

@@ -899,6 +899,9 @@ void Cpu::decode_thumb32_branch_group(DecodedInstruction& decoded){
                              (imm10 << 12U) |
                              (imm11 << 1U);
 
+      if(s)
+        offset |= 0xFE000000U;
+
       decoded.imm = static_cast<std::int32_t>(offset);
 
       out << "bl #0x" << std::hex << static_cast<unsigned int>(decoded.imm);

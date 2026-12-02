@@ -1,9 +1,10 @@
-int main(){
+volatile int result;
 
-  int a = 3;
-  int *ptr_a = &a;
+int add(int a, int b) {
+    return a + b;
+}
 
-  *ptr_a += 3;
-
-  return 0;
+int main(void) {
+    result = add(3, 5);
+    return 0;
 }

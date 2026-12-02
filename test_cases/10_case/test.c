@@ -1,9 +1,15 @@
-int main(){
+volatile int result;
 
-  int a = 3;
-  int *ptr_a = &a;
+int double_value(int x) {
+    return x * 2;
+}
 
-  *ptr_a += 3;
+int calculate(int x) {
+    return double_value(x) + 1;
+}
 
-  return 0;
+int main(void) {
+    result = calculate(5);
+
+    return 0;
 }

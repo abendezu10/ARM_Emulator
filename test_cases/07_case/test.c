@@ -1,9 +1,10 @@
-int main(){
+volatile unsigned int result;
 
-  int a = 3;
-  int *ptr_a = &a;
+int main(void) {
+    unsigned int a = 5;
+    unsigned int b = 2;
 
-  *ptr_a += 3;
+    result = (a << 2) | b;
 
-  return 0;
+    return 0;
 }
