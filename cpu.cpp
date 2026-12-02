@@ -67,15 +67,22 @@ Cpu::Cpu(){
   this->handler_table_[0b101100] = &Cpu::decode_thumb16_sp_add_sub_group;
   this->handler_table_[0b101101] = &Cpu::decode_thumb16_push_misc_group; // 7 opcode bits
 
+  this->handler_table_[0b001010] = &Cpu::decode_thumb16_cmp_imm;
+  this->handler_table_[0b001011] = &Cpu::decode_thumb16_cmp_imm;
+
   this->handler_table_[0b101111] = &Cpu::decode_thumb16_pop_misc_group;
 
   this->handler_table_[0b110100] = &Cpu::decode_thumb16_cond_branch_group;
+  this->handler_table_[0b110101] = &Cpu::decode_thumb16_cond_branch_group;
+  this->handler_table_[0b110110] = &Cpu::decode_thumb16_cond_branch_group;
+  this->handler_table_[0b110111] = &Cpu::decode_thumb16_cond_branch_group;
 
   this->handler_table_[0b111000] = &Cpu::decode_thumb16_uncond_branch; // 5 opcode bits
   this->handler_table_[0b111001] = &Cpu::decode_thumb16_uncond_branch; // 5 opcode bits
 
   this->handler_table_[0b111100] = &Cpu::decode_thumb32_branch_group;
   this->handler_table_[0b111101] = &Cpu::decode_thumb32_branch_group;
+
 }
 
 void Cpu::increment_pc(std::uint8_t instruction_size){
@@ -503,6 +510,37 @@ void Cpu::execute_thumb16_push(const DecodedInstruction& decoded, Memory& memory
   write_reg(Register::SP, new_sp);
 }
 
+void Cpu::decode_thumb16_cmp_imm(DecodedInstruction& decoded){
+  const std::uint8_t opcode = static_cast<std::uint8_t>((ir_ >> 11) & 0x1FU);
+  const Register rn = static_cast<Register>((ir_ >> 8) & 0x7U);
+  const std::uint8_t imm = static_cast<std::uint8_t>(ir_ & 0xFFU);
+
+  std::ostringstream out;
+  
+  out << "cmp " << register_names[static_cast<std::size_t>(rn)] << ", #0x" << std::hex << static_cast<unsigned int>(imm);
+
+  decoded.opcode = opcode;
+  decoded.rn = rn;
+  decoded.imm = imm;
+  decoded.execute = &Cpu::execute_thumb16_cmp_imm;
+  decoded.instr = out.str();
+  decoded.size = 16;
+}
+
+void Cpu::execute_thumb16_cmp_imm(const DecodedInstruction& decoded, Memory& memory){
+  const std::uint32_t rn = read_reg(decoded.rn);
+  const std::uint32_t imm = static_cast<std::uint32_t>(decoded.imm);
+  const std::uint32_t result = rn - imm; 
+
+  set_negative_flag((result >> 31U) != 0U);
+  set_zero_flag(result == 0U);
+  set_carry_flag(rn >= imm);
+
+  const bool overflow = (SIGN(rn) != SIGN(imm)) && (SIGN(result) != SIGN(rn));
+  set_overflow_flag(overflow);
+
+}
+
 void Cpu::decode_thumb16_pop_misc_group(DecodedInstruction& decoded){
   const std::uint8_t op = (ir_ >> 9) & 0x1U;
   const std::uint16_t pc_pop = ((ir_ & (1U << 8U)) << 7U);
@@ -777,7 +815,20 @@ void Cpu::decode_thumb16_cond_branch_group(DecodedInstruction& decoded){
       out << "bcc #0x" << std::hex << static_cast<unsigned int>(decoded.imm);
       decoded.instr = out.str();
       break;
+
+    case 0xD:
+      decoded.execute = &Cpu::execute_thumb16_cond_branch_ble;
+      out << "ble #0x" << std::hex << static_cast<unsigned int>(decoded.imm);
+      decoded.instr = out.str();
+      break;
+    
+    case 0xA:
+      decoded.execute = &Cpu::execute_thumb16_cond_branch_bge;
+      out << "bge #0x" << std::hex << static_cast<unsigned int>(decoded.imm);
+      decoded.instr = out.str();
+      break;
   }
+
 }
 
 void Cpu::execute_thumb16_cond_branch_beq(const DecodedInstruction& decoded, Memory& memory){
@@ -806,12 +857,26 @@ void Cpu::execute_thumb16_cond_branch_bcc(const DecodedInstruction& decoded, Mem
     write_reg(Register::PC,static_cast<std::uint32_t>(target));
 }
 
+void Cpu::execute_thumb16_cond_branch_ble(const DecodedInstruction& decoded, Memory& memory){
+
+  std::int64_t target = static_cast<std::int64_t>(regs_[static_cast<std::size_t>(Register::PC)]) + 2 + static_cast<std::int64_t>(decoded.imm);
+  if(read_zero_flag() || read_negative_flag() != read_overflow_flag())
+    write_reg(Register::PC, static_cast<std::uint32_t>(target));
+}
+
+void Cpu::execute_thumb16_cond_branch_bge(const DecodedInstruction& decoded, Memory& memory){
+
+  std::int64_t target = static_cast<std::int64_t>(regs_[static_cast<std::size_t>(Register::PC)]) + 2 + static_cast<std::int64_t>(decoded.imm);
+  if(read_negative_flag() == read_overflow_flag())
+    write_reg(Register::PC, static_cast<std::uint32_t>(target));
+}
+
 
 void Cpu::decode_thumb32_branch_group(DecodedInstruction& decoded){
   const std::uint16_t first_halfword = static_cast<uint16_t>(ir_ >> 16U);
   const std::uint16_t second_halfword = static_cast<uint16_t>(ir_);
 
-  const std::uint16_t op = second_halfword & 0xD000U;
+  const std::uint16_t op = second_halfword & 0xD000U; // 1101 0000 0000 0000
   const std::uint32_t s = (first_halfword >> 10U) & 0x1U;
   const std::uint8_t j1 = (second_halfword >> 13U) & 0x1U;
   const std::uint8_t j2 = (second_halfword >> 11U) & 0x1U;

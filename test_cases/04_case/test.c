@@ -1,9 +1,13 @@
-int main(){
+volatile int result;
 
-  int a = 3;
-  int *ptr_a = &a;
+int main(void){
+  int i = 0;
 
-  *ptr_a += 3;
+  while(i < 5){
+    i++;
+  }
+
+  result = i;
 
   return 0;
 }
