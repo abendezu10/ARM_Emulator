@@ -192,11 +192,17 @@ class Cpu{
     void execute_thumb16_cond_branch_ble(const DecodedInstruction& decoded, Memory& memory);
     void execute_thumb16_cond_branch_bge(const DecodedInstruction& decoded, Memory& memory);
 
+    void decode_thumb16_cmp_imm(DecodedInstruction& decoded);
+    void execute_thumb16_cmp_imm(const DecodedInstruction& decoded, Memory& memory);
+
+    void decode_thumb16_ldmia(DecodedInstruction& decoded);
+    void execute_thumb16_ldmia(const DecodedInstruction& decoded, Memory& memory);
+
     void decode_thumb32_branch_group(DecodedInstruction& decoded);
     void execute_thumb32_branch_bl(const DecodedInstruction& decoded, Memory& memory);
 
-    void decode_thumb16_cmp_imm(DecodedInstruction& decoded);
-    void execute_thumb16_cmp_imm(const DecodedInstruction& decoded, Memory& memory);
+    void decoded_thum32_
+
     
     void decode_nop(DecodedInstruction& decoded);
 

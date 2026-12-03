@@ -11,6 +11,8 @@
 #include <iomanip>
 #include <memory>
 
+
+
 class BinFile;
 
 class Flash{
@@ -40,7 +42,8 @@ class Flash{
 
 class SRAM{
   private:
-    std::unique_ptr<std::uint8_t[]> mem_ = std::make_unique<std::uint8_t[]>(98304);
+    static constexpr std::size_t CAPACITY = 96 * 1024;
+    std::unique_ptr<std::uint8_t[]> mem_ = std::make_unique<std::uint8_t[]>(CAPACITY);
     std::size_t used_size_ = 0;
 
   public:
@@ -55,6 +58,36 @@ class SRAM{
     //potential increment or decrement 
     void print_memory(void) const;
 };
+
+
+class GPIO{
+  public:
+    // write and read operations 8-32 bit
+    clear
+    set
+    toggle
+
+
+    
+
+
+
+  private:
+    // 
+    constexpr std::size_t CAPACITY = 1024;
+    std::unique_ptr<std::uint8_t[]> mem_ = std::make_unique<std::uint8_t[]>(CAPACITY);
+    std::uint32_t moder_;
+    std::uint32_t otyper_;
+    std::uint32_t ospeedr_;
+    std::uint32_t pupdr_;
+    std::uint32_t idr_;
+    std::uint32_t odr_;
+    std::uint32_t bsrr_;
+    std::uint32_t lckr_;
+    std::uint32_t afrl_;
+    std::uint32_t afrh_;
+};
+
 
 
 class Memory{
@@ -76,6 +109,8 @@ class Memory{
   private:
     Flash flash_;
     SRAM sram_;
+    GPIO gpioa_;
+    GPIO gpiob_;
 
 
 };

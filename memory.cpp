@@ -4,81 +4,86 @@
 #include <cstddef>
 #include <cstdio>
 #include <stdexcept>
+#include <string>
 
 #include "memory.hpp"
+#include "memory_map.hpp"
 #include "bin_file.hpp"
-
-/*
- * 512 KiB of flash memory: 0x0800 0000 - 0x0807 ffff
- * 96 Kbytes of SRAM:       0x2000 0000 - 0x2001 7fff
- *
- *  0x0000 0000 is where the initial MSP is stored, and this value is stored inside of the MSP register
- *  0x0000 0004 is the address of the reset_handler, which handles copies to .data segment, zero initalizes to
- *  .bss segment, setups clocks and systems (SystemInit), and then goes to the main() function
- *
- */
 
 namespace {
 
-void debug_access(const char* operation,
-                  const char* region,
-                  std::uint32_t addr,
-                  std::uint32_t value,
-                  int bits)
-{
-  std::cout << "[MEM] "
-      << operation
-      << " " << bits << "-bit"
-      << " | region=" << region
-      << " | addr=0x"
-      << std::hex
-      << std::setw(8)
-      << std::setfill('0')
-      << addr
-      << " | value=0x"
-      << std::setw(bits / 4)
-      << value
-      << std::dec
-      << std::setfill(' ')
-      << std::endl;
+namespace FlashMap = MemoryMap::Flash;
+namespace SRAMMap = MemoryMap::SRAM;
+namespace GPIOAMap = MemoryMap::GPIOA;
+
+
+bool contains(std::uint32_t addr, std::uint32_t base, std::uint32_t end, std::size_t width){
+  return addr >= base && addr <= end && width <= static_cast<std::size_t>(end - addr) + 1;
 }
 
+void check_offset(std::size_t offset, std::size_t capacity, std::size_t width){
+  if(offset > capacity || width > capacity - offset)
+    throw std::out_of_range("Memory access exceeds capacity.");
 }
 
-void Flash::print_memory(void) const{
-  for(size_t i = 0; i <= used_size_; i++){
-    std::cout << "[FLASH] The byte at 0x" 
-              << std::hex 
-              << (0x08000000 + i)
-              << ": 0x"
-              << static_cast<unsigned int>(mem_[i])
-              << "\n";
+template<typename T>
+T read_le(const std::uint8_t* memory, std::size_t capacity, std::uint32_t offset){
+  check_offset(offset, capacity, sizeof(T));
+
+  std::uint32_t value = 0;
+
+  for(std::size_t i = 0; i < sizeof(T); i++){
+    value |= static_cast<std::uint32_t>(memory[offset + i]) << (i * 8);
+  }
+
+  return static_cast<T>(value);
+}
+
+template<typename T>
+void write_le(std::uint8_t* memory, std::size_t capacity, std::uint32_t offset, T value){
+  check_offset(offset, capacity, sizeof(T));
+
+  for(std::size_t i = 0; i < sizeof(T); i++){
+    memory[offset + i] = static_cast<std::uint8_t>(value >> (i * 8));
   }
 }
 
+void debug_access(const char* operation, const char* region, std::uint32_t addr, std::uint32_t value, int bits){
+  std::cout << std::dec << "[MEM] " << operation << " " << bits << "-bit"
+            << " | region=" << region
+            << " | addr=0x" << std::hex << std::setw(8) << std::setfill('0') << addr
+            << " | value=0x" << std::setw(bits / 4) << value
+            << std::dec << std::setfill(' ') << '\n';
+}
+
+}
+
+/* =========================================================
+ * FLASH
+ * ========================================================= */
+
+void Flash::print_memory(void) const{
+  for(std::size_t i = 0; i < used_size_; i++){
+    std::cout << "[FLASH] The byte at 0x" << std::hex << (FlashMap::BASE_ADDR + i)
+              << ": 0x" << static_cast<unsigned int>(mem_[i]) << '\n';
+  }
+  std::cout << std::dec;
+}
+
 std::uint8_t Flash::read_8bit(std::uint32_t offset){
-  std::uint32_t addr_i = offset - 0x08000000;
-  return mem_[addr_i];
+  return read_le<std::uint8_t>(mem_.get(), CAPACITY, offset);
 }
 
 std::uint16_t Flash::read_16bit(std::uint32_t offset){
-  std::uint32_t addr_i = offset - 0x08000000;
-  uint16_t halfword = (mem_[addr_i + 1] << 8) |
-                      (mem_[addr_i]);
-  return halfword;
+  return read_le<std::uint16_t>(mem_.get(), CAPACITY, offset);
 }
 
 std::uint32_t Flash::read_32bit(std::uint32_t offset){
-  std::uint32_t addr_i = offset - 0x08000000;
-  std::uint32_t fullword = (mem_[addr_i + 3] << 24) |
-                           (mem_[addr_i + 2] << 16) |
-                           (mem_[addr_i + 1] << 8)  |
-                           (mem_[addr_i]);
-  return fullword;
+  return read_le<std::uint32_t>(mem_.get(), CAPACITY, offset);
 }
 
 void Flash::load_8bit(std::uint32_t offset, std::uint8_t value){
-  mem_[offset] = value;
+  write_le(mem_.get(), CAPACITY, offset, value);
 }
 
 std::size_t Flash::get_size(void) const{
@@ -86,243 +91,203 @@ std::size_t Flash::get_size(void) const{
 }
 
 void Flash::set_size(std::size_t size){
+  if(size > CAPACITY)
+    throw std::out_of_range("Flash image exceeds capacity.");
+
   used_size_ = size;
 }
+
+/* =========================================================
+ * SRAM
+ * ========================================================= */
 
 void SRAM::print_memory(void) const{
   std::cout << "┌─────────────────────────────┐\n"
             << "│    ADDRESS   │     VALUE    │\n"
             << "├─────────────────────────────┤\n";
 
-  std::uint32_t address = 0x20017ffc;
+  std::uint32_t offset = CAPACITY - sizeof(std::uint32_t);
 
   for(int i = 0; i < 10; i++){
-    std::uint32_t addr_i = address - 0x20000000;
+    const std::uint32_t address = SRAMMap::BASE_ADDR + offset;
+    const std::uint32_t value = read_le<std::uint32_t>(mem_.get(), CAPACITY, offset);
 
-    std::uint32_t value = static_cast<std::uint32_t>(mem_[addr_i]) |
-                          (static_cast<std::uint32_t>(mem_[addr_i + 1]) << 8) |
-                          (static_cast<std::uint32_t>(mem_[addr_i + 2]) << 16) |
-                          (static_cast<std::uint32_t>(mem_[addr_i + 3]) << 24);
+    std::cout << "│ 0x" << std::hex << std::setw(8) << std::setfill('0') << address
+              << "   │ 0x" << std::setw(8) << value << "   │\n";
 
-    std::cout << "│ 0x"
-              << std::hex
-              << std::setw(8)
-              << std::setfill('0')
-              << address
-              << "   │ 0x"
-              << std::setw(8)
-              << value
-              << "   │\n";
-
-    address -= 4;
+    offset -= sizeof(std::uint32_t);
   }
 
-  std::cout << "└─────────────────────────────┘\n"
-            << std::dec
-            << std::setfill(' ');
+  std::cout << "└─────────────────────────────┘\n" << std::dec << std::setfill(' ');
 }
-std::uint8_t SRAM::read_8bit(std::uint32_t offset){
-  std::uint32_t addr_i = 0x20017fff - offset;
-  std::cout << "The 8-bit value is: 0x"
-          << std::hex
-          << static_cast<unsigned int>(mem_[addr_i])
-          << std::dec
-          << std::endl;
 
-  return mem_[addr_i];
+std::uint8_t SRAM::read_8bit(std::uint32_t offset){
+  return read_le<std::uint8_t>(mem_.get(), CAPACITY, offset);
 }
 
 std::uint16_t SRAM::read_16bit(std::uint32_t offset){
-  std::uint32_t addr_i = offset - 0x08000000;
-  std::uint16_t halfword = (mem_[addr_i + 1] << 8) |
-                           (mem_[addr_i]);
-  std::cout << "The 16-bit value is: 0x"
-          << std::hex
-          << static_cast<unsigned int>(halfword)
-          << std::dec
-          << std::endl;
-  return halfword;
+  return read_le<std::uint16_t>(mem_.get(), CAPACITY, offset);
 }
 
 std::uint32_t SRAM::read_32bit(std::uint32_t offset){
-  std::uint32_t addr_i = offset - 0x20000000;
-  std::uint32_t fullword = (mem_[addr_i + 3] << 24) |
-                           (mem_[addr_i + 2] << 16) |
-                           (mem_[addr_i + 1] << 8)  |
-                           (mem_[addr_i]);
-  std::cout << "The 32-bit value is: 0x"
-          << std::hex
-          << static_cast<unsigned int>(fullword)
-          << std::dec
-          << std::endl;
-  return fullword;
+  return read_le<std::uint32_t>(mem_.get(), CAPACITY, offset);
 }
 
 void SRAM::write_8bit(std::uint32_t offset, std::uint8_t value){
-  std::uint32_t addr_i = offset - 0x20000000;
-  mem_[addr_i] = value;
+  write_le(mem_.get(), CAPACITY, offset, value);
 }
 
 void SRAM::write_16bit(std::uint32_t offset, std::uint16_t value){
-  std::uint32_t addr_i = 0x20017fff - offset;
-  mem_[addr_i] = static_cast<std::uint8_t>((value >> 8) & 0xff);
-  mem_[addr_i + 1] = static_cast<std::uint8_t>(value & 0xff);
+  write_le(mem_.get(), CAPACITY, offset, value);
 }
 
 void SRAM::write_32bit(std::uint32_t offset, std::uint32_t value){
-  std::uint32_t addr_i = offset -  0x20000000;
-
-  mem_[addr_i] = static_cast<std::uint8_t>(value & 0xff);
-  mem_[addr_i + 1] = static_cast<std::uint8_t>((value >> 8) & 0xff);
-  mem_[addr_i + 2] = static_cast<std::uint8_t>((value >> 16) & 0xff);
-  mem_[addr_i + 3] = static_cast<std::uint8_t>((value >> 24) & 0xff);
+  write_le(mem_.get(), CAPACITY, offset, value);
 }
 
 
+/* =========================================================
+ * GPIO
+ * ========================================================= */
+
+
+
+/* =========================================================
+ * MEMORY BUS
+ * ========================================================= */
+
 Memory::Memory(BinFile& binfile){
+  const std::uintmax_t size = binfile.get_file_size();
+  const std::uint32_t flash_capacity = FlashMap::END_ADDR - FlashMap::BASE_ADDR + 1U;
 
-  std::uintmax_t size = binfile.get_file_size();
+  if(size > flash_capacity)
+    throw std::out_of_range("Binary exceeds flash capacity.");
 
-  size_t index = 0;
+  std::size_t index = 0;
 
-  while(size--){
-    int current_byte = binfile.get_byte();
+  while(index < size){
+    const int current_byte = binfile.get_byte();
 
     if(current_byte == EOF)
       break;
-    flash_.load_8bit(index, current_byte);
+
+    flash_.load_8bit(static_cast<std::uint32_t>(index), static_cast<std::uint8_t>(current_byte));
     index++;
   }
+
   flash_.set_size(index);
 
-  std::cout
-      << "[FLASH] Loaded "
-      << index
-      << " bytes";
+  std::cout << std::dec << "[FLASH] Loaded " << index << " bytes";
 
   if(index > 0){
-    std::cout
-        << " | range=0x08000000-0x"
-        << std::hex
-        << (0x08000000 + index - 1)
-        << std::dec;
+    std::cout << " | range=0x" << std::hex << FlashMap::BASE_ADDR
+              << "-0x" << (FlashMap::BASE_ADDR + index - 1) << std::dec;
   }
 
-  std::cout << std::endl;
-
+  std::cout << '\n';
 }
 
+/* =========================================================
+ * MEMORY READ OPERATIONS
+ * ========================================================= */
+
 std::uint8_t Memory::read_8bit(std::uint32_t addr){
-  uint8_t byte = 0;
-  if(addr <= 0x0807ffff && addr >= 0x08000000){
-    byte = flash_.read_8bit(addr);
+  std::uint8_t byte = 0;
+
+  if(contains(addr, FlashMap::BASE_ADDR, FlashMap::END_ADDR, 1)){
+    byte = flash_.read_8bit(addr - FlashMap::BASE_ADDR);
     debug_access("READ", "FLASH", addr, byte, 8);
-  }
-  else if(addr >= 0x20000000 && addr <= 0x20017fff){
-    byte = sram_.read_8bit(addr);
+  }else if(contains(addr, SRAMMap::BASE_ADDR, SRAMMap::END_ADDR, 1)){
+    byte = sram_.read_8bit(addr - SRAMMap::BASE_ADDR);
     debug_access("READ", "SRAM", addr, byte, 8);
+  }else{
+    throw std::out_of_range("Invalid 8-bit read address.");
   }
-  else 
-    throw std::out_of_range("8-bit read is not in SRAM or Flash.");
 
   return byte;
 }
 
 std::uint16_t Memory::read_16bit(std::uint32_t addr){
-  uint16_t halfword = 0;
+  std::uint16_t halfword = 0;
 
-  if(addr <= 0x0807ffff && addr >= 0x08000000){
-    halfword = flash_.read_16bit(addr);
+  if(contains(addr, FlashMap::BASE_ADDR, FlashMap::END_ADDR, 2)){
+    halfword = flash_.read_16bit(addr - FlashMap::BASE_ADDR);
     debug_access("READ", "FLASH", addr, halfword, 16);
-  }else if(addr >= 0x20000000 && addr <= 0x20017fff){
-    // use sram object
-    halfword = sram_.read_16bit(addr);
+  }else if(contains(addr, SRAMMap::BASE_ADDR, SRAMMap::END_ADDR, 2)){
+    halfword = sram_.read_16bit(addr - SRAMMap::BASE_ADDR);
     debug_access("READ", "SRAM", addr, halfword, 16);
-  }else {
-    throw std::out_of_range("16-bit read is not in SRAM or Flash.");
+  }else{
+    throw std::out_of_range("Invalid 16-bit read address.");
   }
+
   return halfword;
 }
-// strictly for simualting a microcontroller board reseting because arm arch never fetces 32 bit instruction, only
-// two half words
+
 std::uint32_t Memory::read_32bit(std::uint32_t addr){
-  uint32_t fullword = 0;
-  std::cout << "0x" << std::hex << static_cast<unsigned int>(addr) << std::endl;
+  std::uint32_t fullword = 0;
 
-
-  if(addr == 0){
-    fullword = flash_.read_32bit(0x08000000);
-    debug_access("RESET READ", "FLASH_ALIAS", addr, fullword, 32);
-  }else if(addr == 4){
-    fullword = flash_.read_32bit(0x08000004);
-    debug_access("RESET READ", "FLASH_ALIAS", addr, fullword, 32);
-  }else if(addr <= 0x0807ffff && addr >= 0x08000000){
+  /* Minimal flash alias for initial vector-table entries. */
+  if(addr == 0U || addr == 4U){
     fullword = flash_.read_32bit(addr);
-  }else if(addr >= 0x20000000 && addr <= 0x20017fff){
-    fullword = sram_.read_32bit(addr);
-  }else 
-    throw std::invalid_argument("Using 32-bit read operation only is done for the first two entries in the vector table.");
-  
+    debug_access("READ", "FLASH_ALIAS", addr, fullword, 32);
+  }else if(contains(addr, FlashMap::BASE_ADDR, FlashMap::END_ADDR, 4)){
+    fullword = flash_.read_32bit(addr - FlashMap::BASE_ADDR);
+    debug_access("READ", "FLASH", addr, fullword, 32);
+  }else if(contains(addr, SRAMMap::BASE_ADDR, SRAMMap::END_ADDR, 4)){
+    fullword = sram_.read_32bit(addr - SRAMMap::BASE_ADDR);
+    debug_access("READ", "SRAM", addr, fullword, 32);
+  }else{
+    throw std::out_of_range("Invalid 32-bit read address.");
+  }
+
   return fullword;
 }
 
-void Memory::write_8bit(std::uint32_t addr, std::uint8_t value){
+/* =========================================================
+ * MEMORY WRITE OPERATIONS
+ * ========================================================= */
 
- if(addr >= 0x20000000 && addr <= 0x20017fff){
+void Memory::write_8bit(std::uint32_t addr, std::uint8_t value){
+  if(contains(addr, SRAMMap::BASE_ADDR, SRAMMap::END_ADDR, 1)){
+    sram_.write_8bit(addr - SRAMMap::BASE_ADDR, value);
     debug_access("WRITE", "SRAM", addr, value, 8);
-    sram_.write_8bit(addr, value);
- }
- else 
-   throw std::out_of_range("SRAM write address out of range for 8-bit value");
+  }else{
+    throw std::out_of_range("Invalid 8-bit write address.");
+  }
 }
 
 void Memory::write_16bit(std::uint32_t addr, std::uint16_t value){
-
-  if(addr >= 0x20000000 && addr <= 0x20017fff){
+  if(contains(addr, SRAMMap::BASE_ADDR, SRAMMap::END_ADDR, 2)){
+    sram_.write_16bit(addr - SRAMMap::BASE_ADDR, value);
     debug_access("WRITE", "SRAM", addr, value, 16);
-    sram_.write_16bit(addr, value);
+  }else{
+    throw std::out_of_range("Invalid 16-bit write address.");
   }
-  else 
-    throw std::out_of_range("SRAM write address out of range for 16-bit value");
 }
-
 
 void Memory::write_32bit(std::uint32_t addr, std::uint32_t value){
-  if(addr >= 0x20000000 && addr <= 0x20017fff){
+  if(contains(addr, SRAMMap::BASE_ADDR, SRAMMap::END_ADDR, 4)){
+    sram_.write_32bit(addr - SRAMMap::BASE_ADDR, value);
     debug_access("WRITE", "SRAM", addr, value, 32);
-    sram_.write_32bit(addr, value);
+  }else{
+    throw std::out_of_range("Invalid 32-bit write address.");
   }
-  else
-    throw std::out_of_range("SRAM write address out of range for 32-bit value");
 }
+
+/* =========================================================
+ * MEMORY UTILITIES
+ * ========================================================= */
 
 std::size_t Memory::get_size(std::string region) const{
-  std::size_t used_size = 0;
-  if(region == "FLASH"){
-    used_size = flash_.get_size();
-  } else if (region == "SRAM"){
-    used_size = 0;
-  }
-  return used_size;
+  if(region == "FLASH")
+    return flash_.get_size();
+
+  return 0;
 }
 
-
 void Memory::print_memory(std::string region) const{
-
-  if(region == "FLASH"){
-    // print flash memory
+  if(region == "FLASH")
     flash_.print_memory();
-  }else if(region == "SRAM"){
+  else if(region == "SRAM")
     sram_.print_memory();
-  }
-    // for (std::size_t i = 0; i < memory_.size(); ++i) {
-    //     std::cout
-    //         << "0x"
-    //         << std::hex
-    //         << std::setw(2)
-    //         << std::setfill('0')
-    //         << static_cast<unsigned int>(memory_[i])
-    //         << '\n';
-    // }
-
 }

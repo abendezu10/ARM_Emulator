@@ -20,3 +20,12 @@ test4: emulator
 test5: emulator
 	$(MAKE) test_cases/05_case
 	./emulator test_cases/05_case/test.bin
+
+
+test6: emulator
+	$(MAKE) test_cases/06_case
+	./emulator test_cases/06_case/test.bin
+
+test7: emulator
+	$(MAKE) test_cases/07_case
+	./emulator test_cases/07_case/test.bin

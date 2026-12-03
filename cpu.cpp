@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <stdexcept>
+#include <string>
 #include <sstream>
 
 #include "cpu.hpp"
@@ -80,9 +81,13 @@ Cpu::Cpu(){
   this->handler_table_[0b111000] = &Cpu::decode_thumb16_uncond_branch; // 5 opcode bits
   this->handler_table_[0b111001] = &Cpu::decode_thumb16_uncond_branch; // 5 opcode bits
 
+  this->handler_table_[0b110010] = &Cpu::decode_thumb16_ldmia; // load multiple 
+  this->handler_table_[0b110011] = &Cpu::decode_thumb16_ldmia;
+
   this->handler_table_[0b111100] = &Cpu::decode_thumb32_branch_group;
   this->handler_table_[0b111101] = &Cpu::decode_thumb32_branch_group;
 
+  this->handler_table_[0b111010] = &Cpu::decode_thumb32_stmia;
 }
 
 void Cpu::increment_pc(std::uint8_t instruction_size){
@@ -440,6 +445,58 @@ void Cpu::execute_thumb16_uncond_branch(const DecodedInstruction& decoded, Memor
    */
   std::uint32_t hardware_pc = read_reg(Register::PC) + 2;
   write_reg(Register::PC, hardware_pc + static_cast<std::uint32_t>(decoded.imm));
+}
+
+void Cpu::decode_thumb16_ldmia(DecodedInstruction& decoded){
+  const std::uint32_t opcode = (ir_ >> 11) & 0x1FU;
+  const Register rn = static_cast<Register>((ir_ >> 8) & 0x7U);
+  const std::uint16_t reg_list = ir_ & 0xFFU;
+
+
+  std::ostringstream out;
+  out << "ldmia " << register_names[static_cast<std::size_t>(rn)] << ", {";
+  bool first = true;
+  bool reg_writeback = true; 
+  for(int i = 0; i < 8; i++){
+    std::uint16_t reg = (reg_list >> i) & 0x1U;
+    if(reg && first){
+      first = false;
+      out << register_names[i];
+    }else if(reg){
+      out << ", " << register_names[i];
+    }
+
+    if(reg && (i == static_cast<int>(rn)))
+      reg_writeback = false;
+  }
+
+  out << "}";
+  decoded.opcode = opcode;
+  decoded.rn = rn;
+  decoded.reg_list = reg_list;
+  decoded.execute = &Cpu::execute_thumb16_ldmia;
+  decoded.instr = out.str();
+  decoded.size = 16;
+  if(reg_writeback)
+    decoded.instr.insert(8, 1,'!');
+
+}
+
+void Cpu::execute_thumb16_ldmia(const DecodedInstruction& decoded, Memory& memory){
+  std::uint32_t starting_addr = read_reg(decoded.rn);
+  bool in_list = false;
+  for(int i = 0; i < 8; i++){
+    std::uint8_t reg = (decoded.reg_list >> i) & 0x1U;
+    if(reg){
+      std::uint32_t value = memory.read_32bit(starting_addr);
+      write_reg(static_cast<Register>(i), value);
+      starting_addr += 4;
+      if(static_cast<int>(decoded.rn) == i)
+        in_list = true;
+    }
+  }
+  if(!in_list)
+    write_reg(decoded.rn, starting_addr);
 }
 
 void Cpu::decode_thumb16_push_misc_group(DecodedInstruction& decoded){
@@ -920,6 +977,14 @@ void Cpu::execute_thumb32_branch_bl(const DecodedInstruction& decoded, Memory& m
   const std::int64_t target = static_cast<std::int64_t>(arch_pc) + static_cast<std::int64_t>(decoded.imm);
   write_reg(Register::LR, arch_pc | 1U);
   write_reg(Register::PC,static_cast<uint32_t>(target));
+}
+
+void Cpu::decode_thumb32_stmia(DecodedInstruction& decoded){
+
+}
+
+void Cpu::execute_thumb32_stmia(const DecodedInstruction& decoded){
+
 }
 
 /* No Operation - NOP instruction */
