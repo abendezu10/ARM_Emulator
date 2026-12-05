@@ -5,11 +5,12 @@
  * 96 Kbytes of SRAM:       0x2000 0000 - 0x2001 7fff
  */
 
-#include <vector>
+#include <array>
 #include <cstdint>
 #include <iostream>
 #include <iomanip>
 #include <memory>
+
 
 
 
@@ -63,29 +64,21 @@ class SRAM{
 class GPIO{
   public:
     // write and read operations 8-32 bit
-    clear
-    set
-    toggle
-
-
+    std::uint32_t read_32bit(std::uint32_t offset);
+    void write_32bit(std::uint32_t offset, std::uint32_t value);
     
-
-
-
   private:
-    // 
-    constexpr std::size_t CAPACITY = 1024;
-    std::unique_ptr<std::uint8_t[]> mem_ = std::make_unique<std::uint8_t[]>(CAPACITY);
-    std::uint32_t moder_;
-    std::uint32_t otyper_;
-    std::uint32_t ospeedr_;
-    std::uint32_t pupdr_;
-    std::uint32_t idr_;
-    std::uint32_t odr_;
-    std::uint32_t bsrr_;
-    std::uint32_t lckr_;
-    std::uint32_t afrl_;
-    std::uint32_t afrh_;
+
+    enum class Register {
+      MODER = 0, OTYPER = 1, OSPEEDR = 2, PUPDR = 3, IDR = 4, 
+      ODR = 5, BSRR = 6, LCKR = 7, AFRL = 8, AFRH = 9
+    };
+
+    constexpr std::size_t ADDRESS_SIZE_SPACE = 1024;
+    constexpr std::size_t REGISTER_SIZE = 4;
+    constexpr std::size_t REGISTER_COUNT = 10;
+
+    std::array<std::uint32_t, REGISTER_COUNT> registers_;
 };
 
 
@@ -109,9 +102,6 @@ class Memory{
   private:
     Flash flash_;
     SRAM sram_;
-    GPIO gpioa_;
-    GPIO gpiob_;
-
-
+    std::array<GPIO, 8> gpio_ports_;
 };
   

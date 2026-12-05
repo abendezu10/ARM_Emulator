@@ -13,8 +13,8 @@ namespace MemoryMap {
     constexpr std::uint32_t END_ADDR  = 0x0807FFFFU;
   }
 
-  namespace GPIOA {
+  namespace GPIO{
     constexpr std::uint32_t BASE_ADDR = 0x40020000U;
-    constexpr std::uint32_t END_ADDR  = 0x400203FFU;
+    constexpr std::uint32_t END_ADDR  = 0x40021FFFU;
   }
 }

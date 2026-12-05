@@ -14,7 +14,9 @@ namespace {
 
 namespace FlashMap = MemoryMap::Flash;
 namespace SRAMMap = MemoryMap::SRAM;
-namespace GPIOAMap = MemoryMap::GPIOA;
+namespace GPIOMap = MemoryMap::GPIO;
+
+}
 
 
 bool contains(std::uint32_t addr, std::uint32_t base, std::uint32_t end, std::size_t width){
@@ -113,7 +115,7 @@ void SRAM::print_memory(void) const{
     const std::uint32_t value = read_le<std::uint32_t>(mem_.get(), CAPACITY, offset);
 
     std::cout << "│ 0x" << std::hex << std::setw(8) << std::setfill('0') << address
-              << "   │ 0x" << std::setw(8) << value << "   │\n";
+              <w< "   │ 0x" << std::setw(8) << value << "   │\n";
 
     offset -= sizeof(std::uint32_t);
   }
@@ -149,8 +151,76 @@ void SRAM::write_32bit(std::uint32_t offset, std::uint32_t value){
 /* =========================================================
  * GPIO
  * ========================================================= */
+std::uint32_t GPIO::read_32bit(std::uint32_t offset){
+  if(offset >= registers_.size() * REGISTER_SIZE)
+    throw std::out_of_range("Memory access exceeds register locations.");
 
+  if(offset % REGISTER_SIZE != 0)
+    throw std::invalid_argument("Misaligned address.");
 
+  const Register reg = static_cast<Register>(offset / REGISTER_SIZE);
+  const std::size_t i = static_cast<std::size_t>(reg);
+  std::uint32_t value = 0;
+  switch (reg) {
+    case Register::MODER:
+    case Register::OSPEEDR:
+    case Register::PUPDR:
+    case Register::AFRL:
+    case Register::AFRH:
+      value = registers_[i];
+      break;
+    case Register::OTYPER:
+    case Register::IDR:
+    case Register::ODR:
+      value = registers_[i] & 0xFFFFU;
+      break;
+    case Register::BSRR:
+      break;
+    case Register::LCKR:
+      //implement soon
+      break;
+  }
+
+  return value;
+}
+
+void GPIO::write_32bit(std::uint32_t offset, std::uint32_t value) {
+  if(offset >= registers_.size() * REGISTER_SIZE)
+    throw std::out_of_range("Memory access exceeds register locations.");
+
+  if(offset % REGISTER_SIZE != 0)
+    throw std::invalid_argument("Misaligned address.");
+
+  const Register reg = static_cast<Register>(offset / REGISTER_SIZE);
+  const std::size_t i = static_cast<std::size_t>(reg);
+  switch (reg) {
+    case Register::MODER:
+    case Register::OSPEEDR:
+    case Register::PUPDR:
+    case Register::AFRL:
+    case Register::AFRH:
+      registers_[i] = value; 
+      break;
+    case Register::OTYPER:
+    case Register::ODR:
+      registers_[i] = value & 0xFFFFU;
+      break;
+    case Register::BSRR:{
+      std::uint16_t clear_mask = static_cast<std::uint16_t>(value >> 16);
+      std::uint16_t set_mask = static_cast<std::uint16_t>(value);
+      auto& odr = registers_[static_cast<std::size_t>(Register::ODR)];
+      odr &= ~clear_mask;
+      odr |= set_mask;
+      break;
+    }
+    case Register::IDR:
+      break;
+    case Register::LCKR:
+      //implement soon
+      break;
+  }
+
+}
 
 /* =========================================================
  * MEMORY BUS
@@ -236,7 +306,14 @@ std::uint32_t Memory::read_32bit(std::uint32_t addr){
   }else if(contains(addr, SRAMMap::BASE_ADDR, SRAMMap::END_ADDR, 4)){
     fullword = sram_.read_32bit(addr - SRAMMap::BASE_ADDR);
     debug_access("READ", "SRAM", addr, fullword, 32);
-  }else{
+  }else if(contians(addr, GPIOMap::BASE_ADDR, GPIOMap::END_ADDR, 4)){
+    std::uint32_t region_offset = addr - GPIOMap::BASE_ADDR;
+    std::uint32_t port_index = offset / 0x400U;
+    fullword = gpio_port_[port_index].read_32bit(region_offset % 0x400U);
+  }
+
+  else{
+
     throw std::out_of_range("Invalid 32-bit read address.");
   }
 
@@ -269,7 +346,13 @@ void Memory::write_32bit(std::uint32_t addr, std::uint32_t value){
   if(contains(addr, SRAMMap::BASE_ADDR, SRAMMap::END_ADDR, 4)){
     sram_.write_32bit(addr - SRAMMap::BASE_ADDR, value);
     debug_access("WRITE", "SRAM", addr, value, 32);
+  }else if(contains(addr, GPIOMap::BASE_ADDR, GPIOMap::SRAMMap::END_ADDR, 4)){
+    std::uint32_t offset = addr - GPIOMap::BASE_ADDR;
+    std::uint32_t i = offset / 0x400U;
+    gpio_port_[i].write_32bit(offset,)
+
   }else{
+
     throw std::out_of_range("Invalid 32-bit write address.");
   }
 }
