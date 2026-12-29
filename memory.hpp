@@ -69,14 +69,14 @@ class GPIO{
     
   private:
 
+    static constexpr std::size_t ADDRESS_SIZE_SPACE = 1024;
+    static constexpr std::size_t REGISTER_SIZE = 4;
+    static constexpr std::size_t REGISTER_COUNT = 10;
+
     enum class Register {
       MODER = 0, OTYPER = 1, OSPEEDR = 2, PUPDR = 3, IDR = 4, 
       ODR = 5, BSRR = 6, LCKR = 7, AFRL = 8, AFRH = 9
     };
-
-    constexpr std::size_t ADDRESS_SIZE_SPACE = 1024;
-    constexpr std::size_t REGISTER_SIZE = 4;
-    constexpr std::size_t REGISTER_COUNT = 10;
 
     std::array<std::uint32_t, REGISTER_COUNT> registers_;
 };

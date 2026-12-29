@@ -11,11 +11,9 @@
 #include "bin_file.hpp"
 
 namespace {
-
-namespace FlashMap = MemoryMap::Flash;
-namespace SRAMMap = MemoryMap::SRAM;
-namespace GPIOMap = MemoryMap::GPIO;
-
+  namespace FlashMap = MemoryMap::Flash;
+  namespace SRAMMap = MemoryMap::SRAM;
+  namespace GPIOMap = MemoryMap::GPIO;
 }
 
 
@@ -56,8 +54,6 @@ void debug_access(const char* operation, const char* region, std::uint32_t addr,
             << " | addr=0x" << std::hex << std::setw(8) << std::setfill('0') << addr
             << " | value=0x" << std::setw(bits / 4) << value
             << std::dec << std::setfill(' ') << '\n';
-}
-
 }
 
 /* =========================================================
@@ -115,7 +111,7 @@ void SRAM::print_memory(void) const{
     const std::uint32_t value = read_le<std::uint32_t>(mem_.get(), CAPACITY, offset);
 
     std::cout << "│ 0x" << std::hex << std::setw(8) << std::setfill('0') << address
-              <w< "   │ 0x" << std::setw(8) << value << "   │\n";
+              << "   │ 0x" << std::setw(8) << value << "   │\n";
 
     offset -= sizeof(std::uint32_t);
   }
@@ -306,10 +302,10 @@ std::uint32_t Memory::read_32bit(std::uint32_t addr){
   }else if(contains(addr, SRAMMap::BASE_ADDR, SRAMMap::END_ADDR, 4)){
     fullword = sram_.read_32bit(addr - SRAMMap::BASE_ADDR);
     debug_access("READ", "SRAM", addr, fullword, 32);
-  }else if(contians(addr, GPIOMap::BASE_ADDR, GPIOMap::END_ADDR, 4)){
-    std::uint32_t region_offset = addr - GPIOMap::BASE_ADDR;
-    std::uint32_t port_index = offset / 0x400U;
-    fullword = gpio_port_[port_index].read_32bit(region_offset % 0x400U);
+  }else if(contains(addr, GPIOMap::BASE_ADDR, GPIOMap::END_ADDR, 4)){
+    std::uint32_t offset = addr - GPIOMap::BASE_ADDR;
+    std::size_t i = offset / 0x400U;
+    fullword = gpio_ports_[i].read_32bit(offset % 0x400U);
   }
 
   else{
@@ -346,13 +342,11 @@ void Memory::write_32bit(std::uint32_t addr, std::uint32_t value){
   if(contains(addr, SRAMMap::BASE_ADDR, SRAMMap::END_ADDR, 4)){
     sram_.write_32bit(addr - SRAMMap::BASE_ADDR, value);
     debug_access("WRITE", "SRAM", addr, value, 32);
-  }else if(contains(addr, GPIOMap::BASE_ADDR, GPIOMap::SRAMMap::END_ADDR, 4)){
+  }else if(contains(addr, GPIOMap::BASE_ADDR, SRAMMap::END_ADDR, 4)){
     std::uint32_t offset = addr - GPIOMap::BASE_ADDR;
-    std::uint32_t i = offset / 0x400U;
-    gpio_port_[i].write_32bit(offset,)
-
+    std::size_t i = offset / 0x400U;
+    gpio_ports_[i].write_32bit(offset % 400U, value);
   }else{
-
     throw std::out_of_range("Invalid 32-bit write address.");
   }
 }

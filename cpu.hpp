@@ -201,8 +201,8 @@ class Cpu{
     void decode_thumb32_branch_group(DecodedInstruction& decoded);
     void execute_thumb32_branch_bl(const DecodedInstruction& decoded, Memory& memory);
 
-    void decoded_thum32_
-
+    void decode_thumb32_stmia(DecodedInstruction& decoded);
+    void execute_thumb32_stmia(const DecodedInstruction& decoded, Memory& memory);
     
     void decode_nop(DecodedInstruction& decoded);
 

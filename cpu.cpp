@@ -16,10 +16,7 @@
 
 namespace{
   
-  void debug_access(std::string asm_instr,
-                    std::size_t size
-                   )
-  {
+  void debug_access(std::string asm_instr, std::size_t size){
     std::cout
     << "[CPU]"
     << " DECODE "
@@ -29,8 +26,6 @@ namespace{
     << asm_instr
     << std::endl;
   }
-
-  
 
 }
 
@@ -980,10 +975,43 @@ void Cpu::execute_thumb32_branch_bl(const DecodedInstruction& decoded, Memory& m
 }
 
 void Cpu::decode_thumb32_stmia(DecodedInstruction& decoded){
+  const std::uint8_t op = (ir_ >> 23) & 3U;
+  const std::uint8_t op_stlb = (ir_ >> 20) & 1U; 
+  const std::uint8_t op_wb = (ir_ >> 21) & 1U;
+  const Register base_reg = static_cast<Register>((ir_ >> 16) & 0xFU);
+  
+  decoded.rn = base_reg;
+
+  if(op == 0b01){
+    // stmia.w or ldmia.w
+    std::uint8_t op = (ir_ >> 20) & 1U;
+     
+
+    if(op){
+      stmia.w
+      
+
+
+    }else{
+      //ldmia.w
+
+    }
+    
+    
+  }else if(op == 0b10){
+    //stmdb or ldmb
+    std::uint8_t op = (ir_ >> 4) & 1U;
+
+    if(op){
+
+    }else{
+
+    }
+  }
 
 }
 
-void Cpu::execute_thumb32_stmia(const DecodedInstruction& decoded){
+void Cpu::execute_thumb32_stmia(const DecodedInstruction& decoded, Memory& memory){
 
 }
 
