@@ -40,6 +40,7 @@ class Cpu{
       std::uint32_t opcode;
       std::int32_t imm;
       std::uint16_t reg_list;
+      bool write_back;
       std::string instr;
       Register rd;
       Register rm;
@@ -162,7 +163,8 @@ class Cpu{
 
     void decode_thumb16_data_processing_reg(DecodedInstruction& decoded);    
     void execute_thumb16_cmp_reg(const DecodedInstruction& decoded, Memory& memory);
-    
+    void execute_thumb16_bitwise_or(const DecodedInstruction& decoded, Memory& memory);
+
     void decode_thumb16_add_rd_sp_imm(DecodedInstruction& decoded);
     void execute_thumb16_add_rd_sp_imm(const DecodedInstruction& decoded, Memory& memory);
 
@@ -192,16 +194,21 @@ class Cpu{
     void execute_thumb16_cond_branch_ble(const DecodedInstruction& decoded, Memory& memory);
     void execute_thumb16_cond_branch_bge(const DecodedInstruction& decoded, Memory& memory);
 
+    void decode_thumb16_logical_shift_left(DecodedInstruction& decoded);
+    void execute_thumb16_logical_shift_left(const DecodedInstruction& decoded, Memory& memory);
+
     void decode_thumb16_cmp_imm(DecodedInstruction& decoded);
     void execute_thumb16_cmp_imm(const DecodedInstruction& decoded, Memory& memory);
 
     void decode_thumb16_ldmia(DecodedInstruction& decoded);
     void execute_thumb16_ldmia(const DecodedInstruction& decoded, Memory& memory);
 
+    void decoded_thumb16_bitwise_or(DecodedInstruction& decoded);
+
     void decode_thumb32_branch_group(DecodedInstruction& decoded);
     void execute_thumb32_branch_bl(const DecodedInstruction& decoded, Memory& memory);
 
-    void decode_thumb32_stmia(DecodedInstruction& decoded);
+    void decode_thumb32_load_store_multiple(DecodedInstruction& decoded);
     void execute_thumb32_stmia(const DecodedInstruction& decoded, Memory& memory);
     
     void decode_nop(DecodedInstruction& decoded);

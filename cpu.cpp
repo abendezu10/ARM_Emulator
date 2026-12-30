@@ -68,6 +68,9 @@ Cpu::Cpu(){
 
   this->handler_table_[0b101111] = &Cpu::decode_thumb16_pop_misc_group;
 
+  this->handler_table_[0b000000] = &Cpu::decode_thumb16_logical_shift_left;
+  this->handler_table_[0b000001] = &Cpu::decode_thumb16_logical_shift_left;
+
   this->handler_table_[0b110100] = &Cpu::decode_thumb16_cond_branch_group;
   this->handler_table_[0b110101] = &Cpu::decode_thumb16_cond_branch_group;
   this->handler_table_[0b110110] = &Cpu::decode_thumb16_cond_branch_group;
@@ -82,7 +85,7 @@ Cpu::Cpu(){
   this->handler_table_[0b111100] = &Cpu::decode_thumb32_branch_group;
   this->handler_table_[0b111101] = &Cpu::decode_thumb32_branch_group;
 
-  this->handler_table_[0b111010] = &Cpu::decode_thumb32_stmia;
+  this->handler_table_[0b111010] = &Cpu::decode_thumb32_load_store_multiple;
 }
 
 void Cpu::increment_pc(std::uint8_t instruction_size){
@@ -540,11 +543,11 @@ void Cpu::execute_thumb16_push(const DecodedInstruction& decoded, Memory& memory
 
     for (int i = 0; i < 8; ++i) {
       if (decoded.reg_list & (1U << i))
-          ++count;
+        ++count;
   }
 
   if (decoded.reg_list & (1U << 14U))
-      ++count;
+    ++count;
   const std::uint32_t old_sp = read_reg(Register::SP);
   const std::uint32_t new_sp = old_sp - (count * 4U);
   std::uint32_t address = new_sp;
@@ -672,10 +675,32 @@ void Cpu::decode_thumb16_data_processing_reg(DecodedInstruction& decoded){
       break;
     }
 
+    case 0b1100:{ //bitwise or
+      decoded.rn = rn;
+      decoded.rm = rm;
+      decoded.execute = &Cpu::execute_thumb16_bitwise_or;
+
+      out << "orrs " << register_names[static_cast<std::size_t>(rn)] << ", " << register_names[static_cast<std::size_t>(rm)];
+      decoded.instr = out.str();
+    }
+
     default:
       break;
   }
 }
+
+void Cpu::execute_thumb16_bitwise_or(const DecodedInstruction& decoded, Memory& memory){
+  const std::uint32_t rn = read_reg(decoded.rn);
+  const std::uint32_t rm = read_reg(decoded.rm);
+  const std::uint32_t result = rm | rn;
+
+  write_reg(decoded.rn, result);
+
+  set_zero_flag(result == 0);
+  set_negative_flag((result >> 31U) & 0x1U);
+
+}
+    
 
 
 void Cpu::decode_thumb16_special_data_processing_group(DecodedInstruction& decoded){
@@ -923,10 +948,47 @@ void Cpu::execute_thumb16_cond_branch_bge(const DecodedInstruction& decoded, Mem
     write_reg(Register::PC, static_cast<std::uint32_t>(target));
 }
 
+void Cpu::decode_thumb16_logical_shift_left(DecodedInstruction& decoded){
+
+  const std::uint16_t opcode = (ir_ >> 11) & 0x1FU;
+  const std::uint16_t imm5 = (ir_ >> 6) & 0x1FU;
+  const std::uint16_t rm = (ir_ >> 3) & 0x7U;
+  const std::uint16_t rd = ir_ & 0x7U;
+
+  decoded.opcode = opcode;
+  decoded.imm = static_cast<std::int32_t>(imm5);
+  decoded.rm = static_cast<Register>(rm);
+  decoded.rd = static_cast<Register>(rd);
+
+  std::ostringstream out;
+  out << "lsls " << register_names[static_cast<std::size_t>(rd)] << ", " << register_names[static_cast<std::size_t>(rm)] 
+      << " #0x" << std::hex << static_cast<unsigned int>(imm5);
+  decoded.instr = out.str();
+
+  decoded.execute = &Cpu::execute_thumb16_logical_shift_left;
+}
+
+void Cpu::execute_thumb16_logical_shift_left(const DecodedInstruction& decoded, Memory& memory){
+  const std::uint64_t rm = static_cast<std::uint64_t>(read_reg(decoded.rm));
+  const std::uint64_t result = rm << static_cast<std::uint64_t>(decoded.imm);
+  write_reg(decoded.rd, static_cast<std::uint32_t>(result));
+
+  set_negative_flag((static_cast<std::uint32_t>(result) >> 31U) != 0U);
+  set_zero_flag(static_cast<std::uint32_t>(result) == 0U);
+  if(decoded.imm != 0)
+    set_carry_flag((result >> 32U) & 0x1U);
+
+}
+
+void Cpu::decoded_thumb16_bitwise_or(DecodedInstruction& decoded){
+  const std::uint16_t opcode = (ir_ >> 10) & 0x3FU;
+
+
+}
 
 void Cpu::decode_thumb32_branch_group(DecodedInstruction& decoded){
-  const std::uint16_t first_halfword = static_cast<uint16_t>(ir_ >> 16U);
-  const std::uint16_t second_halfword = static_cast<uint16_t>(ir_);
+  const std::uint16_t first_halfword = static_cast<std::uint16_t>(ir_ >> 16U);
+  const std::uint16_t second_halfword = static_cast<std::uint16_t>(ir_);
 
   const std::uint16_t op = second_halfword & 0xD000U; // 1101 0000 0000 0000
   const std::uint32_t s = (first_halfword >> 10U) & 0x1U;
@@ -974,44 +1036,64 @@ void Cpu::execute_thumb32_branch_bl(const DecodedInstruction& decoded, Memory& m
   write_reg(Register::PC,static_cast<uint32_t>(target));
 }
 
-void Cpu::decode_thumb32_stmia(DecodedInstruction& decoded){
+void Cpu::decode_thumb32_load_store_multiple(DecodedInstruction& decoded){
   const std::uint8_t op = (ir_ >> 23) & 3U;
   const std::uint8_t op_stlb = (ir_ >> 20) & 1U; 
   const std::uint8_t op_wb = (ir_ >> 21) & 1U;
   const Register base_reg = static_cast<Register>((ir_ >> 16) & 0xFU);
-  
+
+  decoded.write_back = op_wb;
+  decoded.reg_list = static_cast<std::uint16_t>(ir_ & 0xFFFFU);
   decoded.rn = base_reg;
+  std::ostringstream out;
 
   if(op == 0b01){
     // stmia.w or ldmia.w
-    std::uint8_t op = (ir_ >> 20) & 1U;
-     
-
-    if(op){
-      stmia.w
+    if(!op_stlb){
+      decoded.execute = &Cpu::execute_thumb32_stmia;
+      out << "stmia.w ";
+    }else {
       
-
-
-    }else{
-      //ldmia.w
-
     }
-    
-    
   }else if(op == 0b10){
     //stmdb or ldmb
-    std::uint8_t op = (ir_ >> 4) & 1U;
+    if(!op_stlb){
 
-    if(op){
-
-    }else{
+    }else {
 
     }
   }
 
+  out << register_names[static_cast<std::size_t>(base_reg)];
+  if(op_wb)
+    out << "!";
+  out << ", {";
+
+  bool first = true;
+  for (std::size_t i = 0; i < 16; ++i) {
+    if (decoded.reg_list & (1U << i)) {
+      if (!first)
+        out << ", ";
+      out << register_names[i];
+      first = false;
+    }
+  }
+  out << "}";
+  decoded.instr = out.str();
+  decoded.size = 32;
 }
 
 void Cpu::execute_thumb32_stmia(const DecodedInstruction& decoded, Memory& memory){
+  std::uint32_t curr_addr = read_reg(decoded.rn);
+  for(std::size_t i = 0; i < 16; i++){
+    if((decoded.reg_list >> i) & 0x1U){
+      memory.write_32bit(curr_addr, read_reg(static_cast<Register>(i)));
+      curr_addr += 4;
+    }
+  }
+
+  if(decoded.write_back)
+    write_reg(decoded.rn, curr_addr);
 
 }
 
@@ -1021,19 +1103,6 @@ void Cpu::decode_nop(DecodedInstruction& decoded){
   decoded.instr = "nop";
   decoded.size = 32;
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 void Cpu::cpu_state() const {
 
