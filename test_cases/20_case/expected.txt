@@ -1,0 +1,5 @@
+Integrated RCC/GPIO LED blink, three finite on/off cycles.
+RCC AHB1ENR bit0 = 1, GPIOA MODER bits 11:10 = 01.
+Six writes to BSRR alternate 0x20, 0x00200000; final ODR bit5 = 0.
+result = 3; then returns to the existing startup Hang loop.
+Requires MMIO RCC and GPIO, and possibly additional Thumb-2 encodings from compiled C.

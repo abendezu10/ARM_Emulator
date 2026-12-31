@@ -1,0 +1,7 @@
+LDRH and STRH (16-bit immediate halfword)
+buffer[0] = 0xABCD
+buffer[1] = 0x1234
+The combined little-endian 32-bit word at buffer is 0x1234ABCD.
+result[0] = 0x0000ABCD
+result[1] = 0x00001234
+The result checks zero-extension. Locate symbols with arm-none-eabi-nm -n test.elf.

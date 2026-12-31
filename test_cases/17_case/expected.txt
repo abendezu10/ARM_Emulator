@@ -1,0 +1,5 @@
+Arithmetic flags: inspect immediately after each targeted ADDS/SUBS (not at program end).
+result[0] = 0x80000000; N=1 Z=0 C=0 V=1
+result[1] = 0x00000000; N=0 Z=1 C=1 V=0
+result[2] = 0xFFFFFFFB; N=1 Z=0 C=0 V=0
+result[3] = 0x7FFFFFFF; N=0 Z=0 C=1 V=1

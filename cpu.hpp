@@ -162,8 +162,11 @@ class Cpu{
     void execute_thumb16_sp_sub_imm(const DecodedInstruction& decoded, Memory& memory);
 
     void decode_thumb16_data_processing_reg(DecodedInstruction& decoded);    
+    void execute_thumb16_ands_reg(const DecodedInstruction& decoded, Memory& memory);
+    void execute_thumb16_bitwise_xor_reg(const DecodedInstruction& decoded, Memory& memory);
     void execute_thumb16_cmp_reg(const DecodedInstruction& decoded, Memory& memory);
     void execute_thumb16_bitwise_or(const DecodedInstruction& decoded, Memory& memory);
+    void execute_thumb16_bit_clear_reg(const DecodedInstruction& decoded, Memory& memory);
 
     void decode_thumb16_add_rd_sp_imm(DecodedInstruction& decoded);
     void execute_thumb16_add_rd_sp_imm(const DecodedInstruction& decoded, Memory& memory);
@@ -197,13 +200,18 @@ class Cpu{
     void decode_thumb16_logical_shift_left(DecodedInstruction& decoded);
     void execute_thumb16_logical_shift_left(const DecodedInstruction& decoded, Memory& memory);
 
+    void decode_thumb16_logical_shift_right(DecodedInstruction& decoded);
+    void execute_thumb16_logical_shift_right(const DecodedInstruction& decoded, Memory& memory);
+
     void decode_thumb16_cmp_imm(DecodedInstruction& decoded);
     void execute_thumb16_cmp_imm(const DecodedInstruction& decoded, Memory& memory);
 
     void decode_thumb16_ldmia(DecodedInstruction& decoded);
     void execute_thumb16_ldmia(const DecodedInstruction& decoded, Memory& memory);
 
-    void decoded_thumb16_bitwise_or(DecodedInstruction& decoded);
+    void decode_thumb16_str_ldr_group(DecodedInstruction& decoded);
+    void execute_thumb16_str_reg_byte(const DecodedInstruction& decoded, Memory& memory);
+    void execute_thumb16_ldr_reg_byte(const DecodedInstruction& decoded, Memory& memory);
 
     void decode_thumb32_branch_group(DecodedInstruction& decoded);
     void execute_thumb32_branch_bl(const DecodedInstruction& decoded, Memory& memory);

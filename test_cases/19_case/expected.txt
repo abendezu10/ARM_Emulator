@@ -1,0 +1,4 @@
+GPIOA PA5 register model. Requires working MMIO routing and a clock enabled/ignored by model.
+result = [0x20, 0x00]
+Trace: MODER=0x400; BSRR=0x20; ODR bit5=1; BSRR=0x00200000; ODR bit5=0.
+Isolated emulator test, not a general real-board GPIO driver.

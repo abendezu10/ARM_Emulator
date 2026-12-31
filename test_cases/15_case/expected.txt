@@ -1,0 +1,2 @@
+MOVW, MOVT (32-bit Thumb)
+result = 0x12345678

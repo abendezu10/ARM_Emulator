@@ -1,0 +1,6 @@
+Startup .data copy from Flash, .bss zeroing.
+initialized = 0x12345678
+zero_initialized = 0
+result = [0x12345678, 0]
+To prove zeroing independently, prefill SRAM with nonzero bytes before running reset.
+Use nm to locate result; .data can shift its address.

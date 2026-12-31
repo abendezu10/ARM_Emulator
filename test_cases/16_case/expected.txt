@@ -1,0 +1,5 @@
+STMIA.W, STMDB, LDMIA.W, LDMDB with and without write-back
+Let B be the address of buffer (find with arm-none-eabi-nm -n test.elf).
+Final buffer = [44, 55, 66]
+result = [B, B+12, B+12, B, B, 44, B+12, 55, B+12, 66, B, 44]
+Inspect memory transfers and write-back in the trace as well.

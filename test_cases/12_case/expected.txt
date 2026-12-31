@@ -1,0 +1,3 @@
+LSRS and ASRS immediate (16-bit)
+result[0] = 0x20000002
+result[1] = 0xE0000002
