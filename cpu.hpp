@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <functional>
 #include <unordered_map>
+#include <string>
+#include <string_view>
 
 #define SIGN(x) ((x >> 31U) & 0x1U)
 
@@ -41,6 +43,13 @@ class Cpu{
       std::int32_t imm;
       std::uint16_t reg_list;
       bool write_back;
+      // Added by Codex
+      bool set_flags;
+      bool immediate;
+      bool post_index;
+      std::uint8_t shift_type;
+      std::uint8_t shift_amount;
+      std::uint8_t width;
       std::string instr;
       Register rd;
       Register rm;
@@ -79,12 +88,40 @@ class Cpu{
 
     void reset(Memory& memory);
 
+    // Added by Codex. Call between cycles to wake WFE or WFI.
+    void signal_event();
+    void signal_interrupt();
+
 
   private:
     uint32_t flags_{};
     std::array<DecodeHandler, 64> handler_table_{};
     std::array<uint32_t, 16> regs_{};
     uint32_t ir_{0};
+    // Added by Codex
+    std::uint8_t it_state_{};
+    std::uint8_t ipsr_{};
+    std::uint8_t control_{};
+    std::uint8_t basepri_{};
+    bool primask_{};
+    bool faultmask_{};
+    std::uint32_t inactive_sp_{};
+    std::uint32_t exclusive_addr_{};
+    bool exclusive_valid_{};
+    bool event_{};
+    enum class WaitState { Running, Event, Interrupt };
+    WaitState wait_state_{WaitState::Running};
+
+    bool condition_passed(std::uint8_t cond) const;
+    std::uint32_t read_xpsr() const;
+    void select_stack(bool process);
+    void branch_exchange(std::uint32_t target, Memory& memory);
+    void check_store(const DecodedInstruction& decoded);
+    void invalidate_exclusive(std::uint32_t addr, unsigned size);
+    std::uint32_t shift(std::uint32_t value, unsigned type, unsigned amount, bool& carry) const;
+    std::uint32_t add_with_carry(std::uint32_t a, std::uint32_t b, bool carry, bool set_flags);
+    std::uint32_t operand2(const DecodedInstruction& decoded, bool& carry) const;
+    void set_nz(std::uint32_t result);
 
     inline void write_reg(Register reg, uint32_t value){ 
     regs_[static_cast<size_t>(reg)] = value;
@@ -213,6 +250,9 @@ class Cpu{
     void execute_thumb16_str_reg_byte(const DecodedInstruction& decoded, Memory& memory);
     void execute_thumb16_ldr_reg_byte(const DecodedInstruction& decoded, Memory& memory);
 
+    void decode_thumb16_arith_shift_right(DecodedInstruction& decoded);
+    void execute_thumb16_arith_shift_right(const DecodedInstruction& decoded, Memory& memory);
+
     void decode_thumb32_branch_group(DecodedInstruction& decoded);
     void execute_thumb32_branch_bl(const DecodedInstruction& decoded, Memory& memory);
 
@@ -220,6 +260,58 @@ class Cpu{
     void execute_thumb32_stmia(const DecodedInstruction& decoded, Memory& memory);
     
     void decode_nop(DecodedInstruction& decoded);
+
+    // Added by Codex
+    void decode_thumb16_alu(DecodedInstruction& decoded);
+    void execute_shift_reg(const DecodedInstruction& decoded, Memory& memory);
+    void execute_adc(const DecodedInstruction& decoded, Memory& memory);
+    void execute_sbc(const DecodedInstruction& decoded, Memory& memory);
+    void execute_rsb(const DecodedInstruction& decoded, Memory& memory);
+    void execute_thumb16_cmn(const DecodedInstruction& decoded, Memory& memory);
+    void execute_mul(const DecodedInstruction& decoded, Memory& memory);
+    void execute_thumb32_div(const DecodedInstruction& decoded, Memory& memory);
+    void execute_tst(const DecodedInstruction& decoded, Memory& memory);
+    void execute_mvn(const DecodedInstruction& decoded, Memory& memory);
+    void execute_cond_branch(const DecodedInstruction& decoded, Memory& memory);
+
+    void decode_thumb32_register_group(DecodedInstruction& decoded);
+    void execute_thumb32_clz(const DecodedInstruction& decoded, Memory& memory);
+    void execute_thumb32_rbit(const DecodedInstruction& decoded, Memory& memory);
+
+    void decode_extend(DecodedInstruction& decoded);
+    void execute_extend(const DecodedInstruction& decoded, Memory& memory);
+
+    void decode_thumb32_plain_imm(DecodedInstruction& decoded);
+    void execute_thumb32_mov_imm(const DecodedInstruction& decoded, Memory& memory);
+    void execute_thumb32_bitfield(const DecodedInstruction& decoded, Memory& memory);
+
+    void decode_thumb32_data_processing(DecodedInstruction& decoded);
+    void execute_thumb32_shift_imm(const DecodedInstruction& decoded, Memory& memory);
+
+    void decode_thumb16_misc_group(DecodedInstruction& decoded);
+    void execute_thumb16_compare_branch(const DecodedInstruction& decoded, Memory& memory);
+    void execute_thumb16_it(const DecodedInstruction& decoded, Memory& memory);
+    void execute_thumb16_cps(const DecodedInstruction& decoded, Memory& memory);
+    void decode_hint(DecodedInstruction& decoded);
+    void execute_hint(const DecodedInstruction& decoded, Memory& memory);
+
+    void decode_thumb16_stmia(DecodedInstruction& decoded);
+    void execute_load_store_multiple(const DecodedInstruction& decoded, Memory& memory);
+
+    void decode_thumb16_load_store(DecodedInstruction& decoded);
+    void decode_thumb32_load_store(DecodedInstruction& decoded);
+    void decode_load_store(DecodedInstruction& decoded);
+    void execute_load_store(const DecodedInstruction& decoded, Memory& memory);
+
+    void decode_thumb32_exclusive(DecodedInstruction& decoded);
+    void execute_thumb32_ldrex(const DecodedInstruction& decoded, Memory& memory);
+    void execute_thumb32_strex(const DecodedInstruction& decoded, Memory& memory);
+
+    void decode_thumb32_system(DecodedInstruction& decoded);
+    void execute_thumb32_barrier(const DecodedInstruction& decoded, Memory& memory);
+    void execute_thumb32_mrs(const DecodedInstruction& decoded, Memory& memory);
+    void execute_thumb32_msr(const DecodedInstruction& decoded, Memory& memory);
+    void execute_thumb16_svc(const DecodedInstruction& decoded, Memory& memory);
 
     void cpu_state(void) const;
 };
